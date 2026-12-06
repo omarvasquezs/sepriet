@@ -5,31 +5,35 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 
 /**
- * Simple print preview dialog rendering HTML in a JEditorPane and allowing A4 /
- * 58mm
- * view toggles.
+ * Vista previa de comprobante optimizada para ticket térmico 80mm (LOPEN LN-POS80-CX)
+ * con impresión directa ESC/POS, selector de copias, configuración de impresora
+ * y envío por WhatsApp.
  */
 public class DlgPrintPreview extends JDialog {
 
     private final JEditorPane editor = new JEditorPane();
-    private final JButton btnPrint = new JButton("Imprimir");
+    private final JButton btnPrint = new JButton("Imprimir Ticket");
+    private final JButton btnPrintDialog = new JButton("Imprimir (Diálogo)");
+    private final JButton btnPrinterConfig = new JButton("Config. Impresora");
     private final JButton btnSend = new JButton("Enviar por WhatsApp");
+    private final JSpinner spnCopies = new JSpinner(new SpinnerNumberModel(1, 1, 5, 1));
+    private final JLabel lblPrinterStatus = new JLabel();
     private final JTextField txtPublicUrl = new JTextField(40);
+    private ReceiptData currentReceipt;
 
     public DlgPrintPreview(Window owner) {
-        super(owner, "Vista de Impresión (58MM)", ModalityType.APPLICATION_MODAL);
+        super(owner, "Vista de Impresión - Ticket 80mm (LN-POS80-CX)", ModalityType.APPLICATION_MODAL);
         initUI();
-        setSize(400, 700);
+        setSize(520, 740);
         setLocationRelativeTo(owner);
     }
 
     /** Create preview dialog with target content width (pixels). */
     public DlgPrintPreview(Window owner, int contentWidthPx) {
-        super(owner, "Vista de Impresión (58MM)", ModalityType.APPLICATION_MODAL);
+        super(owner, "Vista de Impresión - Ticket 80mm (LN-POS80-CX)", ModalityType.APPLICATION_MODAL);
         initUI();
-        // make dialog slightly wider than content to include controls and padding
-        int w = Math.max(400, contentWidthPx + 200);
-        int h = 700;
+        int w = Math.max(520, contentWidthPx + 180);
+        int h = 740;
         setSize(w, h);
         setLocationRelativeTo(owner);
     }
@@ -38,25 +42,107 @@ public class DlgPrintPreview extends JDialog {
         editor.setContentType("text/html");
         editor.setEditable(false);
 
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        top.add(btnPrint);
-        top.add(btnSend);
-        // small URL panel (hidden by default) - label removed, keep only the text field
-        JPanel urlPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        PrinterConfig cfg = PrinterConfig.load();
+        spnCopies.setValue(cfg.getDefaultCopies());
+
+        Cursor hand = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
+        btnPrint.setCursor(hand);
+        btnPrint.setFont(btnPrint.getFont().deriveFont(Font.BOLD));
+        btnPrintDialog.setCursor(hand);
+        btnPrinterConfig.setCursor(hand);
+        btnSend.setCursor(hand);
+
+        JPanel topRow1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        topRow1.add(btnPrint);
+        topRow1.add(new JLabel("Copias:"));
+        topRow1.add(spnCopies);
+        topRow1.add(btnPrintDialog);
+        topRow1.add(btnPrinterConfig);
+
+        JPanel topRow2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        topRow2.add(btnSend);
         txtPublicUrl.setEditable(false);
         txtPublicUrl.setVisible(false);
-        urlPanel.add(txtPublicUrl);
+        topRow2.add(txtPublicUrl);
+
+        JPanel north = new JPanel(new BorderLayout());
+        north.add(topRow1, BorderLayout.NORTH);
+        north.add(topRow2, BorderLayout.SOUTH);
+
+        JPanel statusBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        statusBar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(210, 210, 210)));
+        lblPrinterStatus.setFont(lblPrinterStatus.getFont().deriveFont(11f));
+        statusBar.add(lblPrinterStatus);
+        refreshPrinterStatusLabel(null);
 
         getContentPane().setLayout(new BorderLayout());
-        // place top buttons and url panel
-        JPanel north = new JPanel(new BorderLayout());
-        north.add(top, BorderLayout.NORTH);
-        north.add(urlPanel, BorderLayout.SOUTH);
         getContentPane().add(north, BorderLayout.NORTH);
         getContentPane().add(new JScrollPane(editor), BorderLayout.CENTER);
+        getContentPane().add(statusBar, BorderLayout.SOUTH);
 
         btnPrint.addActionListener(this::onPrint);
+        btnPrintDialog.addActionListener(this::onPrintWithDialog);
+        btnPrinterConfig.addActionListener(this::onConfigurePrinter);
         btnSend.addActionListener(this::onSend);
+
+        // Atajo Ctrl+P para imprimir rápidamente en mostrador
+        getRootPane().registerKeyboardAction(
+                this::onPrint,
+                KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_P, java.awt.event.InputEvent.CTRL_DOWN_MASK),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+    }
+
+    /**
+     * Muestra la vista previa 80mm directamente a partir de un {@link ReceiptData}.
+     */
+    public void showForReceipt(ReceiptData receipt) {
+        if (receipt == null) {
+            return;
+        }
+        this.currentReceipt = receipt;
+        PrinterConfig cfg = PrinterConfig.load();
+        setTitle("Vista de Impresión - Ticket " + cfg.getPaperLabel() + " (LN-POS80-CX)");
+        spnCopies.setValue(cfg.getDefaultCopies());
+        refreshPrinterStatusLabel(null);
+        this.getRootPane().putClientProperty("receiptId", Integer.toString(receipt.id));
+        showForHtml(receipt.toHtml(cfg.getColumns(), cfg.isPrintLogo()), receipt.telefono, receipt.codigoPais);
+    }
+
+    private void refreshPrinterStatusLabel(String overrideMsg) {
+        if (overrideMsg != null && !overrideMsg.isBlank()) {
+            lblPrinterStatus.setForeground(new Color(0, 120, 40));
+            lblPrinterStatus.setText(overrideMsg);
+            return;
+        }
+        PrinterConfig cfg = PrinterConfig.load();
+        lblPrinterStatus.setForeground(new Color(70, 70, 70));
+        if (cfg.getMode() == PrinterConfig.PrintMode.ESCPOS_NET) {
+            lblPrinterStatus.setText("Impresora: Ethernet " + cfg.getNetworkHost() + ":" + cfg.getNetworkPort()
+                    + " | " + cfg.getPaperLabel() + " (" + cfg.getColumns() + " cols)");
+        } else {
+            javax.print.PrintService ps = cfg.resolvePrintService();
+            String name = ps != null ? ps.getName() : "No detectada";
+            lblPrinterStatus.setText("Impresora: " + name + " | " + cfg.getMode().getDisplayName()
+                    + " | " + cfg.getPaperLabel() + " (" + cfg.getColumns() + " cols)");
+        }
+    }
+
+    private ReceiptData resolveCurrentReceipt() {
+        if (currentReceipt != null) {
+            return currentReceipt;
+        }
+        try {
+            String rid = (String) this.getRootPane().getClientProperty("receiptId");
+            if (rid == null || rid.isBlank()) {
+                rid = resolveReceiptIdFromHtml(editor.getText());
+            }
+            if (rid != null && !rid.isBlank()) {
+                currentReceipt = ReceiptData.loadById(Integer.parseInt(rid.trim()));
+                return currentReceipt;
+            }
+        } catch (Exception ignore) {
+        }
+        return null;
     }
 
     public void showForHtml(String html) {
@@ -90,16 +176,15 @@ public class DlgPrintPreview extends JDialog {
             String receiptId = resolveReceiptIdFromHtml(html);
             if (receiptId != null && !receiptId.isBlank()) {
                 this.getRootPane().putClientProperty("receiptId", receiptId);
-                DebtInfo info = fetchDebtInfo(receiptId);
-                if (info != null) {
-                    String estado = info.estadoLabel == null ? "" : info.estadoLabel.toUpperCase();
-                    if ("ABONO".equals(estado) || "DEBE".equals(estado) || "DEUDA".equals(estado)
-                            || "CANCELADO".equals(estado)) {
-                        String deudaStr = String.format(java.util.Locale.US, "%.2f", info.deuda);
-                        String debtHtml = "<span style=\"font-weight:bold;display:block;margin-top:4px\">DEUDA: S/. "
-                                + deudaStr + "</span>";
-                        // avoid inserting twice
-                        if (!html.toUpperCase().contains("DEUDA:")) {
+                if (html != null && !html.toUpperCase().contains("DEUDA:")) {
+                    DebtInfo info = fetchDebtInfo(receiptId);
+                    if (info != null) {
+                        String estado = info.estadoLabel == null ? "" : info.estadoLabel.toUpperCase();
+                        if ("ABONO".equals(estado) || "DEBE".equals(estado) || "DEUDA".equals(estado)
+                                || "CANCELADO".equals(estado)) {
+                            String deudaStr = String.format(java.util.Locale.US, "%.2f", info.deuda);
+                            String debtHtml = "<span style=\"font-weight:bold;display:block;margin-top:4px\">DEUDA: S/. "
+                                    + deudaStr + "</span>";
                             String newHtml;
                             // Always show the total amount paid so far under the DEUDA line
                             String montoStr = String.format(java.util.Locale.US, "%.2f", info.montoAbonado);
@@ -289,15 +374,76 @@ public class DlgPrintPreview extends JDialog {
     }
 
     private void onPrint(ActionEvent e) {
+        ReceiptData receipt = resolveCurrentReceipt();
+        if (receipt == null) {
+            // Fallback por si se abrió HTML arbitrario sin comprobante en BD
+            try {
+                boolean done = editor.print();
+                if (!done) {
+                    JOptionPane.showMessageDialog(this, "Impresión cancelada o fallida.", "Imprimir",
+                            JOptionPane.WARNING_MESSAGE);
+                }
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "Error imprimiendo: " + ex.getMessage(), "Error",
+                        JOptionPane.ERROR_MESSAGE);
+            }
+            return;
+        }
+
+        PrinterConfig cfg = PrinterConfig.load();
+        int copies = ((Number) spnCopies.getValue()).intValue();
         try {
-            boolean done = editor.print();
-            if (!done) {
-                JOptionPane.showMessageDialog(this, "Impresión cancelada o fallida.", "Imprimir",
-                        JOptionPane.WARNING_MESSAGE);
+            ThermalPrinterService.printReceipt(receipt, cfg, copies);
+            String copyText = copies == 1 ? "1 copia" : copies + " copias";
+            refreshPrinterStatusLabel("Ticket " + receipt.codComprobante + " enviado correctamente (" + copyText + ").");
+        } catch (Exception ex) {
+            int opt = JOptionPane.showOptionDialog(this,
+                    "No se pudo imprimir en modo " + cfg.getMode().getDisplayName() + ":\n" + ex.getMessage()
+                            + "\n\n¿Desea configurar la impresora o usar el diálogo de impresión del sistema?",
+                    "Error de Impresión",
+                    JOptionPane.YES_NO_CANCEL_OPTION,
+                    JOptionPane.ERROR_MESSAGE,
+                    null,
+                    new Object[]{"Configurar Impresora", "Usar Diálogo SO", "Cerrar"},
+                    "Configurar Impresora");
+            if (opt == 0) {
+                onConfigurePrinter(e);
+            } else if (opt == 1) {
+                onPrintWithDialog(e);
+            }
+        }
+    }
+
+    private void onPrintWithDialog(ActionEvent e) {
+        ReceiptData receipt = resolveCurrentReceipt();
+        try {
+            if (receipt != null) {
+                PrinterConfig cfg = PrinterConfig.load();
+                boolean printed = ThermalPrinterService.printReceiptWithDialog(receipt, cfg);
+                if (printed) {
+                    refreshPrinterStatusLabel("Ticket " + receipt.codComprobante + " enviado vía diálogo del sistema.");
+                }
+            } else {
+                editor.print();
             }
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this, "Error imprimiendo: " + ex.getMessage(), "Error",
                     JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void onConfigurePrinter(ActionEvent e) {
+        DlgPrinterConfig dlg = new DlgPrinterConfig(this);
+        dlg.setVisible(true);
+        if (dlg.isSaved()) {
+            PrinterConfig cfg = PrinterConfig.load();
+            setTitle("Vista de Impresión - Ticket " + cfg.getPaperLabel() + " (LN-POS80-CX)");
+            spnCopies.setValue(cfg.getDefaultCopies());
+            if (currentReceipt != null) {
+                editor.setText(currentReceipt.toHtml(cfg.getColumns(), cfg.isPrintLogo()));
+                editor.setCaretPosition(0);
+            }
+            refreshPrinterStatusLabel(null);
         }
     }
 
