@@ -234,6 +234,18 @@ public class frmMain extends javax.swing.JFrame {
             }
         });
 
+        // Configuración de impresora térmica 80mm (LN-POS80-CX) en Opciones Avanzadas
+        javax.swing.JMenuItem menuAvanzadoImpresora = new javax.swing.JMenuItem("Impresora Térmica (LN-POS80-CX)");
+        menuAvanzadoImpresora.setFont(new java.awt.Font("Segoe UI", 1, 14));
+        menuAvanzadoImpresora.setCursor(hand);
+        menuAvanzadoImpresora.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                DlgPrinterConfig dlg = new DlgPrinterConfig(frmMain.this);
+                dlg.setVisible(true);
+            }
+        });
+        menuOpcionesAvanzadas.add(menuAvanzadoImpresora);
+
         // Caja - Cerrar Caja
         menuCajaCerrar.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
