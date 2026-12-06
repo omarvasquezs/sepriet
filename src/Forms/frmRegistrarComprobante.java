@@ -1960,6 +1960,7 @@ public class frmRegistrarComprobante extends javax.swing.JInternalFrame {
                     "(tipo_comprobante, cliente_id, user_id, fecha, metodo_pago_id, num_ruc, razon_social, estado_comprobante_id, estado_ropa_id, local_id, observaciones, monto_abonado, descuento, last_updated_by, cod_comprobante, costo_total, fecha_actualizacion_estado_comprobante, fecha_actualizacion_estado_ropa) " +
                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, " +
                     (estadoComprobanteId == 4 ? "?" : "NULL") + ", NULL)";
+            int savedComprobanteId = -1;
             try (PreparedStatement ps = conn.prepareStatement(insertComprobanteSql,
                     PreparedStatement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, String.valueOf(tipoComprobante));
@@ -2012,6 +2013,7 @@ public class frmRegistrarComprobante extends javax.swing.JInternalFrame {
                     else
                         throw new SQLException("No se obtuvo ID de comprobante");
                 }
+                savedComprobanteId = comprobanteId;
                 // Insert details
                 String detailSql = "INSERT INTO comprobantes_detalles (comprobante_id, servicio_id, peso_kg, costo_kilo) VALUES (?,?,?,?)";
                 try (PreparedStatement psDet = conn.prepareStatement(detailSql)) {
@@ -2056,8 +2058,46 @@ public class frmRegistrarComprobante extends javax.swing.JInternalFrame {
                 }
             }
             conn.commit();
-            JOptionPane.showMessageDialog(this, "Comprobante registrado. Código: " + codComprobante, "Éxito",
-                    JOptionPane.INFORMATION_MESSAGE);
+            int printChoice = JOptionPane.showOptionDialog(
+                    this,
+                    "Comprobante registrado. Código: " + codComprobante + "\n¿Desea imprimir el ticket (80mm)?",
+                    "Éxito",
+                    JOptionPane.YES_NO_CANCEL_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE,
+                    null,
+                    new Object[]{"Imprimir Ticket", "Vista Previa", "No imprimir"},
+                    "Imprimir Ticket");
+            if ((printChoice == 0 || printChoice == 1) && savedComprobanteId > 0) {
+                try {
+                    ReceiptData receipt = ReceiptData.loadById(conn, savedComprobanteId);
+                    if (receipt != null) {
+                        if (printChoice == 0) {
+                            PrinterConfig cfg = PrinterConfig.load();
+                            ThermalPrinterService.printReceipt(receipt, cfg, cfg.getDefaultCopies());
+                        } else {
+                            int pxWidth = Math.round(204f * java.awt.Toolkit.getDefaultToolkit().getScreenResolution() / 72f);
+                            DlgPrintPreview dlg = new DlgPrintPreview(
+                                    javax.swing.SwingUtilities.getWindowAncestor(this), pxWidth);
+                            dlg.showForReceipt(receipt);
+                        }
+                    }
+                } catch (Exception exPrint) {
+                    int cfgOpt = JOptionPane.showOptionDialog(this,
+                            "El comprobante se guardó, pero ocurrió un error al imprimir:\n" + exPrint.getMessage()
+                                    + "\n\n¿Desea configurar la impresora LN-POS80-CX?",
+                            "Error de Impresión",
+                            JOptionPane.YES_NO_OPTION,
+                            JOptionPane.WARNING_MESSAGE,
+                            null,
+                            new Object[]{"Configurar Impresora", "Continuar"},
+                            "Configurar Impresora");
+                    if (cfgOpt == 0) {
+                        DlgPrinterConfig cfgDlg = new DlgPrinterConfig(
+                                javax.swing.SwingUtilities.getWindowAncestor(this));
+                        cfgDlg.setVisible(true);
+                    }
+                }
+            }
             resetFormAfterSave();
 
             // After successful save, ask for phone (prefilled if exists) and attempt to
