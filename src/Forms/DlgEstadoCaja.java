@@ -30,6 +30,7 @@ public class DlgEstadoCaja extends JDialog {
 
     private JTable tablaEgresos;
     private DefaultTableModel modEgresos;
+    private JButton btnAperturarCaja;
 
     public DlgEstadoCaja(Frame parent, int usuarioId) {
         super(parent, "Estado de Caja y Egresos", true);
@@ -133,8 +134,18 @@ public class DlgEstadoCaja extends JDialog {
         egresoPanel.add(addEgresoPanel, BorderLayout.SOUTH);
         mainPanel.add(egresoPanel, BorderLayout.CENTER);
 
-        // Boton de cerrar
+        // Boton de cerrar y aperturar caja (visible si no hay caja abierta hoy)
         JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        btnAperturarCaja = new JButton("Aperturar Caja");
+        btnAperturarCaja.setVisible(false);
+        btnAperturarCaja.addActionListener(_ -> {
+            DlgAperturaCajaSimple dlg = new DlgAperturaCajaSimple(this, usuarioId, false);
+            dlg.setVisible(true);
+            if (dlg.isAperturaExitosa()) {
+                cargarEstado();
+            }
+        });
+        bottomPanel.add(btnAperturarCaja);
         JButton btnCerrar = new JButton("Cerrar");
         btnCerrar.addActionListener(_ -> dispose());
         bottomPanel.add(btnCerrar);
@@ -180,8 +191,14 @@ public class DlgEstadoCaja extends JDialog {
                     montoInicial = rs.getDouble("monto_apertura");
                     SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
                     lblStatus.setText("Caja Abierta desde: " + sdf.format(aperturaDate));
+                    if (btnAperturarCaja != null) {
+                        btnAperturarCaja.setVisible(false);
+                    }
                 } else {
                     lblStatus.setText("No hay caja abierta para el día de hoy.");
+                    if (btnAperturarCaja != null) {
+                        btnAperturarCaja.setVisible(true);
+                    }
                 }
             }
             
