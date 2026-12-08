@@ -246,6 +246,26 @@ public class frmMain extends javax.swing.JFrame {
         });
         menuOpcionesAvanzadas.add(menuAvanzadoImpresora);
 
+        // Caja - Aperturar Caja (manual, útil si se cerró una caja previa o quedó abierto desde ayer)
+        javax.swing.JMenuItem menuCajaAperturar = new javax.swing.JMenuItem("Aperturar Caja");
+        menuCajaAperturar.setFont(new java.awt.Font("Segoe UI", 1, 14));
+        menuCajaAperturar.setMargin(new java.awt.Insets(3, 6, 4, 6));
+        menuCajaAperturar.setCursor(hand);
+        menuCajaAperturar.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                if (DlgAperturaCajaSimple.hayAperturaHoy()) {
+                    javax.swing.JOptionPane.showMessageDialog(frmMain.this,
+                            "Ya existe una caja abierta para el día de hoy.",
+                            "Caja Abierta",
+                            javax.swing.JOptionPane.INFORMATION_MESSAGE);
+                    return;
+                }
+                DlgAperturaCajaSimple dlg = new DlgAperturaCajaSimple(frmMain.this, currentUserId, false);
+                dlg.setVisible(true);
+            }
+        });
+        menuCaja.insert(menuCajaAperturar, 0);
+
         // Caja - Cerrar Caja
         menuCajaCerrar.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
