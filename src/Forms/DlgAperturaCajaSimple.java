@@ -19,11 +19,15 @@ public class DlgAperturaCajaSimple extends JDialog {
     private boolean aperturaExitosa = false;
 
     public DlgAperturaCajaSimple(Frame parent, int usuarioId) {
-        super(parent, "Apertura de Caja", true);
+        this((Window) parent, usuarioId, true);
+    }
+
+    public DlgAperturaCajaSimple(Window parent, int usuarioId, boolean exitOnCancel) {
+        super(parent, "Apertura de Caja", ModalityType.APPLICATION_MODAL);
         this.usuarioId = usuarioId;
 
         // Configurar diálogo
-        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        setDefaultCloseOperation(exitOnCancel ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
         setResizable(false);
 
         // Panel principal
@@ -65,6 +69,10 @@ public class DlgAperturaCajaSimple extends JDialog {
         btnAceptar = new JButton("Aperturar Caja");
 
         btnCancelar.addActionListener(_ -> {
+            if (!exitOnCancel) {
+                dispose();
+                return;
+            }
             int confirm = JOptionPane.showConfirmDialog(
                     this,
                     "Si no apertura la caja, no podrá registrar comprobantes.\n¿Desea salir del sistema?",
@@ -158,14 +166,16 @@ public class DlgAperturaCajaSimple extends JDialog {
     }
 
     /**
-     * Verifica si hay apertura de caja para HOY
+     * Verifica si hay una caja ABIERTA (sin cerrar) para HOY.
+     * Consistente con DlgEstadoCaja y DlgCierreCajaSimple.
      *
-     * @return true si ya hay apertura hoy, false si no
+     * @return true si ya hay una caja abierta hoy, false si no
      */
     public static boolean hayAperturaHoy() {
         try (Connection conn = DatabaseConfig.getConnection()) {
             String sql = "SELECT id FROM caja_apertura_cierre " +
-                    "WHERE DATE(datetime_apertura) = CURDATE()";
+                    "WHERE DATE(datetime_apertura) = CURDATE() " +
+                    "AND datetime_cierre IS NULL";
 
             try (PreparedStatement ps = conn.prepareStatement(sql);
                     ResultSet rs = ps.executeQuery()) {
